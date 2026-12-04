@@ -58,13 +58,14 @@ export interface NostrConnectHandle {
   connect(abort?: AbortSignal): Promise<Signer>;
 }
 
-declare global {
-  interface Window {
-    nostr?: {
-      getPublicKey(): Promise<string>;
-      signEvent(event: EventTemplate): Promise<SignedEvent>;
-    };
-  }
+/** Shape of a NIP-07 browser-extension signer exposed on `window.nostr`. */
+interface Nip07Extension {
+  getPublicKey(): Promise<string>;
+  signEvent(event: EventTemplate): Promise<SignedEvent>;
+}
+
+function getExtension(): Nip07Extension | undefined {
+  return (globalThis as { nostr?: Nip07Extension }).nostr;
 }
 
 /**
@@ -77,7 +78,7 @@ export const DEFAULT_NIP46_RELAY = 'wss://bucket.coracle.social';
 
 /** Return `true` if a NIP-07 browser-extension signer is available on `window.nostr`. */
 export function hasExtension(): boolean {
-  return !!window.nostr;
+  return !!getExtension();
 }
 
 /**
@@ -85,8 +86,8 @@ export function hasExtension(): boolean {
  * extension is installed — call {@link hasExtension} first to probe availability.
  */
 export function extensionSigner(): Signer {
-  if (!window.nostr) throw new Error('No Nostr signer extension found');
-  const ext = window.nostr;
+  const ext = getExtension();
+  if (!ext) throw new Error('No Nostr signer extension found');
   return {
     getPublicKey: () => ext.getPublicKey(),
     signEvent: (e) => ext.signEvent(e),
