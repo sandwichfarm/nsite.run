@@ -1,0 +1,30 @@
+{
+  "$schema": "https://jsr.io/schema/config-file.v1.json",
+  "name": "@nsite/deployer",
+  "version": "0.1.0",
+  "license": "MIT",
+  "exports": {
+    "./store": "./src/lib/store.js",
+    "./nostr": "./src/lib/nostr.js",
+    "./upload": "./src/lib/upload.js",
+    "./publish": "./src/lib/publish.js",
+    "./crypto": "./src/lib/crypto.js",
+    "./files": "./src/lib/files.js",
+    "./scanner": "./src/lib/scanner.js",
+    "./base36": "./src/lib/base36.js"
+  },
+  "imports": {
+    "@std/media-types/content-type": "jsr:@std/media-types@^1.1.0/content-type",
+    "applesauce-relay/pool": "npm:applesauce-relay@^5.1.0/pool",
+    "applesauce-signers": "npm:applesauce-signers@^5.1.0",
+    "fflate": "npm:fflate@^0.8.2",
+    "nanotar": "npm:nanotar@^0.1.1",
+    "nostr-tools/nip19": "npm:nostr-tools@^2.10.0/nip19",
+    "nostr-tools/utils": "npm:nostr-tools@^2.10.0/utils",
+    "svelte/store": "npm:svelte@^4.0.0/store"
+  },
+  "publish": {
+    "include": ["src/lib/**/*.js", "README.md", "LICENSE", "jsr.json"],
+    "exclude": ["src/lib/__tests__/**"]
+  }
+}
