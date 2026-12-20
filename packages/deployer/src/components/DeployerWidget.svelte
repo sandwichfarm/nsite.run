@@ -763,7 +763,7 @@
       <!-- Deploying-as indicator (only when not using external signer) -->
       {#if !signer}
         {#if $session.pubkey}
-          <div class="flex items-center gap-2 mt-4 text-sm text-slate-400">
+          <div class="flex items-center justify-center gap-2 mt-6 text-sm text-slate-400">
             <span>deploying as</span>
             {#if $session.avatar}
               <img src={$session.avatar} alt="" class="w-5 h-5 rounded-full" />
@@ -771,7 +771,7 @@
             <span class="text-purple-300 font-medium">{$session.displayName || $session.npub?.slice(0, 16) + '...'}</span>
           </div>
         {:else}
-          <p class="text-slate-500 text-sm mt-4">
+          <p class="text-center text-slate-500 text-sm mt-6">
             or
             <button
               on:click={() => (showLoginModal = true)}
