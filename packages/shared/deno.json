@@ -13,6 +13,7 @@
     "./constants": "./src/constants.ts",
     "./libsql": "./src/libsql.ts",
     "./nostr-verify": "./src/nostr-verify.ts",
-    "./base36": "./src/base36.ts"
+    "./base36": "./src/base36.ts",
+    "./relay-token": "./src/relay-token.ts"
   }
 }

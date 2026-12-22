@@ -3,18 +3,19 @@
  * Proxies WebSocket connections to the relay Edge Script.
  * Also handles NIP-11 (HTTP GET with nostr+json Accept header).
  */
+import { createRelayToken, RELAY_TOKEN_PARAM } from "@nsite/shared/relay-token";
 
-let _relayUrl: string | null = null;
-
-function getRelayUrl(): string {
-  if (!_relayUrl) {
-    _relayUrl = Deno.env.get("RELAY_URL") ?? "";
-  }
-  return _relayUrl;
+/** Relay URL, signed so the relay can tell gateway traffic from direct access. */
+async function signedRelayUrl(relayUrl: string): Promise<string> {
+  const secret = Deno.env.get("RELAY_GATEWAY_SECRET");
+  if (!secret) return relayUrl;
+  const url = new URL(relayUrl);
+  url.searchParams.set(RELAY_TOKEN_PARAM, await createRelayToken(secret));
+  return url.toString();
 }
 
-export function handleRelay(request: Request): Response {
-  const relayUrl = getRelayUrl();
+export function handleRelay(request: Request): Response | Promise<Response> {
+  const relayUrl = Deno.env.get("RELAY_URL") ?? "";
   if (!relayUrl) {
     return new Response("Relay not configured", { status: 503 });
   }
@@ -24,9 +25,9 @@ export function handleRelay(request: Request): Response {
     request.method === "GET" &&
     request.headers.get("accept")?.includes("application/nostr+json")
   ) {
-    return fetch(relayUrl, {
-      headers: { Accept: "application/nostr+json" },
-    }) as Promise<Response> as unknown as Response;
+    return signedRelayUrl(relayUrl).then((url) =>
+      fetch(url, { headers: { Accept: "application/nostr+json" } })
+    );
   }
 
   // WebSocket upgrade → bidirectional proxy
@@ -34,46 +35,56 @@ export function handleRelay(request: Request): Response {
   // deno-lint-ignore no-explicit-any
   const upgrade = (request as any).upgradeWebSocket();
   const client = upgrade.socket as WebSocket;
-  const wsUrl = relayUrl.replace(/^http/, "ws");
-  const upstream = new WebSocket(wsUrl);
+
+  // Signing is async, so the upstream socket opens after the client handlers are attached
+  let upstream: WebSocket | null = null;
+  let clientClosed = false;
 
   // Buffer client messages until upstream is ready
   const pendingMessages: string[] = [];
 
+  const closeUpstream = () => {
+    clientClosed = true;
+    if (upstream?.readyState === WebSocket.OPEN) upstream.close();
+  };
+  const closeClient = () => {
+    if (client.readyState === WebSocket.OPEN) client.close();
+  };
+
   client.onmessage = (e: MessageEvent) => {
-    if (upstream.readyState === WebSocket.OPEN) {
+    if (upstream?.readyState === WebSocket.OPEN) {
       upstream.send(e.data as string);
     } else {
       pendingMessages.push(e.data as string);
     }
   };
+  client.onclose = closeUpstream;
+  client.onerror = closeUpstream;
 
-  upstream.onopen = () => {
-    for (const msg of pendingMessages) {
-      upstream.send(msg);
-    }
-    pendingMessages.length = 0;
-  };
+  signedRelayUrl(relayUrl).then((url) => {
+    if (clientClosed) return;
+    const ws = new WebSocket(url.replace(/^http/, "ws"));
+    upstream = ws;
 
-  upstream.onmessage = (e: MessageEvent) => {
-    if (client.readyState === WebSocket.OPEN) client.send(e.data as string);
-  };
-
-  client.onclose = () => {
-    if (upstream.readyState === WebSocket.OPEN) upstream.close();
-  };
-
-  upstream.onclose = () => {
-    if (client.readyState === WebSocket.OPEN) client.close();
-  };
-
-  upstream.onerror = () => {
-    if (client.readyState === WebSocket.OPEN) client.close();
-  };
-
-  client.onerror = () => {
-    if (upstream.readyState === WebSocket.OPEN) upstream.close();
-  };
+    ws.onopen = () => {
+      if (clientClosed) {
+        ws.close();
+        return;
+      }
+      for (const msg of pendingMessages) {
+        ws.send(msg);
+      }
+      pendingMessages.length = 0;
+    };
+    ws.onmessage = (e: MessageEvent) => {
+      if (client.readyState === WebSocket.OPEN) client.send(e.data as string);
+    };
+    ws.onclose = closeClient;
+    ws.onerror = closeClient;
+  }).catch((err) => {
+    console.error("Relay proxy error:", err);
+    closeClient();
+  });
 
   return upgrade.response;
 }
