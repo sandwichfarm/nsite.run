@@ -1,7 +1,7 @@
 /**
  * Gateway request router.
  * Dispatches incoming requests to the correct backend based on:
- * 1. WebSocket upgrade header (→ relay proxy)
+ * 1. WebSocket upgrade header (→ relay proxy, base domain only)
  * 2. Blossom URL path (→ blossom proxy)
  * 3. npub/named-site subdomain (→ resolver)
  * 4. Root domain fallback (→ SPA)
@@ -9,7 +9,7 @@
  * Priority order is critical — see RESEARCH.md Pitfall 2.
  * Host header is read from request.headers.get("host") per Pitfall 4.
  */
-import { extractNpubAndIdentifier } from "./hostname.ts";
+import { extractNpubAndIdentifier, isBaseDomain } from "./hostname.ts";
 import { handleRelay } from "./stubs/relay.ts";
 import { handleBlossom } from "./stubs/blossom.ts";
 import { handleResolver } from "./resolver.ts";
@@ -36,12 +36,15 @@ export async function route(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const host = request.headers.get("host") || url.hostname;
 
-  // 1. WebSocket upgrade → relay (highest priority, any host)
+  // 1. WebSocket upgrade → relay (highest priority, base domain only)
   // Bunny CDN strips the Upgrade header but passes sec-websocket-key
   if (
     request.headers.get("upgrade")?.toLowerCase() === "websocket" ||
     request.headers.has("sec-websocket-key")
   ) {
+    if (!isBaseDomain(host)) {
+      return new Response("Relay is only available on the base domain", { status: 403 });
+    }
     return handleRelay(request);
   }
 
@@ -49,7 +52,7 @@ export async function route(request: Request): Promise<Response> {
   if (
     request.method === "GET" &&
     request.headers.get("accept")?.includes("application/nostr+json") &&
-    !extractNpubAndIdentifier(host)
+    isBaseDomain(host)
   ) {
     return handleRelay(request);
   }

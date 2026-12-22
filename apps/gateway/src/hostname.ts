@@ -21,6 +21,12 @@ export interface SitePointer {
   identifier?: string; // dTag for named sites
 }
 
+/** True only for the base domain itself, the relay's single public entry point. */
+export function isBaseDomain(host: string): boolean {
+  const hostname = host.split(":")[0].toLowerCase().replace(/\.$/, "");
+  return hostname === (Deno.env.get("BASE_DOMAIN") || "nsite.run");
+}
+
 const PUBKEY_B36_LENGTH = 50;
 const NAMED_SITE_MIN_LENGTH = 51; // 50 pubkey + at least 1 dTag char
 const NAMED_SITE_MAX_LENGTH = 63; // 50 pubkey + max 13 dTag chars

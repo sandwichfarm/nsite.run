@@ -1,5 +1,6 @@
 import { createClient } from "@libsql/client/web";
 import process from "node:process";
+import { rejectDirectAccess } from "./access.ts";
 import { initSchema } from "./db.ts";
 import { buildNip11Response } from "./nip11.ts";
 import { handleWebSocketUpgrade } from "./relay.ts";
@@ -19,6 +20,10 @@ const db = createClient({
 });
 
 Bunny.v1.serve(async (request: Request): Promise<Response> => {
+  // Only the gateway may reach the relay; the public entry point is wss://nsite.run
+  const rejected = await rejectDirectAccess(request, process.env.RELAY_GATEWAY_SECRET);
+  if (rejected) return rejected;
+
   // WebSocket upgrade
   if (
     request.headers.get("upgrade")?.toLowerCase() === "websocket" ||

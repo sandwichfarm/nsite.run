@@ -22,7 +22,7 @@ function makeRequest(
 
 // ---- WebSocket upgrade → relay ----
 
-Deno.test("route: WebSocket upgrade routes to relay (any host)", async () => {
+Deno.test("route: WebSocket upgrade on base domain routes to relay", async () => {
   const req = new Request("https://nsite.run/", {
     headers: { "Upgrade": "websocket", "Host": "nsite.run" },
   });
@@ -33,14 +33,40 @@ Deno.test("route: WebSocket upgrade routes to relay (any host)", async () => {
   assertEquals(body, "Relay not configured");
 });
 
-Deno.test("route: WebSocket upgrade on npub host routes to relay (not resolver)", async () => {
-  const req = new Request("https://nsite.run/", {
-    headers: { "Upgrade": "websocket", "Host": "npub1abc.nsite.run" },
+const NON_RELAY_HOSTS = [
+  "next.nsite.run",
+  "relay.nsite.run",
+  "www.nsite.run",
+  "npub1abc.nsite.run",
+  "nsite-gateway-e9h1m.b-cdn.net",
+  "nsite-gateway-e9h1m.bunny.run",
+];
+
+for (const host of NON_RELAY_HOSTS) {
+  Deno.test(`route: WebSocket upgrade on ${host} is refused`, async () => {
+    for (const [name, value] of [["Upgrade", "websocket"], ["Sec-WebSocket-Key", "abc"]]) {
+      const res = await route(makeRequest("/", host, { headers: { [name]: value } }));
+      assertEquals(res.status, 403);
+      await res.body?.cancel();
+    }
   });
-  const res = await route(req);
+
+  Deno.test(`route: NIP-11 request on ${host} does not reach the relay`, async () => {
+    const res = await route(
+      makeRequest("/", host, { headers: { "Accept": "application/nostr+json" } }),
+    );
+    // The relay handler would return 503 here; these hosts resolve or redirect instead
+    assertEquals(res.status, host.startsWith("npub1") ? 400 : 302);
+    await res.body?.cancel();
+  });
+}
+
+Deno.test("route: NIP-11 request on base domain routes to relay", async () => {
+  const res = await route(
+    makeRequest("/", "nsite.run", { headers: { "Accept": "application/nostr+json" } }),
+  );
   assertEquals(res.status, 503);
-  const body = await res.text();
-  assertEquals(body, "Relay not configured");
+  assertEquals(await res.text(), "Relay not configured");
 });
 
 // ---- Blossom paths → blossom (direct integration, not proxy) ----
