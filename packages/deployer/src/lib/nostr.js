@@ -25,8 +25,19 @@ const _origin = typeof window !== 'undefined' ? window.location.origin : 'https:
 const _wsProtocol = _origin.startsWith('https') ? 'wss' : 'ws';
 const _host = typeof window !== 'undefined' ? window.location.host : 'nsite.run';
 
+/**
+ * Default relay URL for a page host. The relay is only served at the apex, so any
+ * *.nsite.run page (e.g. a deployer hosted as an nsite) must use wss://nsite.run.
+ * @param {string} host - Page host, including port if any
+ * @param {string} wsProtocol - 'ws' or 'wss'
+ * @returns {string}
+ */
+export function relayUrlForHost(host, wsProtocol) {
+  return host.endsWith('.nsite.run') ? 'wss://nsite.run' : `${wsProtocol}://${host}`;
+}
+
 /** The relay for publishing manifests (kind 15128). */
-export const NSITE_RELAY = import.meta.env.VITE_NSITE_RELAY || `${_wsProtocol}://${_host}`;
+export const NSITE_RELAY = import.meta.env.VITE_NSITE_RELAY || relayUrlForHost(_host, _wsProtocol);
 
 /** The blossom server for blob uploads. */
 export const NSITE_BLOSSOM = import.meta.env.VITE_NSITE_BLOSSOM || _origin;
